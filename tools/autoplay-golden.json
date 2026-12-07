@@ -227,6 +227,205 @@
         "weapon": "lion_whip",
         "gold": 7
       }
+    },
+    "game": {
+      "script": "game",
+      "seed": 1,
+      "finished": true,
+      "reason": null,
+      "fingerprint": "0dbc17dc",
+      "turn": 1070,
+      "deaths": 12,
+      "stages": [
+        {
+          "id": "examine_car",
+          "turns": 9,
+          "hpLost": 0,
+          "healed": 0,
+          "eats": 0,
+          "drinks": 0,
+          "attacks": 0,
+          "casts": 0,
+          "mpSpent": 0,
+          "throws": 0,
+          "deaths": 0,
+          "gold": 0
+        },
+        {
+          "id": "recover_converter",
+          "turns": 86,
+          "hpLost": 200,
+          "healed": 0,
+          "eats": 0,
+          "drinks": 3,
+          "attacks": 3,
+          "casts": 28,
+          "mpSpent": 280,
+          "throws": 7,
+          "deaths": 2,
+          "gold": 5
+        },
+        {
+          "id": "escape_sewer",
+          "turns": 40,
+          "hpLost": 30,
+          "healed": 0,
+          "eats": 0,
+          "drinks": 1,
+          "attacks": 7,
+          "casts": 5,
+          "mpSpent": 48,
+          "throws": 0,
+          "deaths": 0,
+          "gold": 0
+        },
+        {
+          "id": "return_to_car",
+          "turns": 23,
+          "hpLost": 0,
+          "healed": 0,
+          "eats": 0,
+          "drinks": 0,
+          "attacks": 0,
+          "casts": 0,
+          "mpSpent": 0,
+          "throws": 0,
+          "deaths": 0,
+          "gold": 0
+        },
+        {
+          "id": "bridge",
+          "turns": 2,
+          "deaths": 0,
+          "gold": 0
+        },
+        {
+          "id": "canyon_critters",
+          "turns": 17,
+          "deaths": 0,
+          "gold": 2
+        },
+        {
+          "id": "pike_hook",
+          "turns": 15,
+          "deaths": 0,
+          "gold": 0
+        },
+        {
+          "id": "climb_out",
+          "turns": 20,
+          "deaths": 0,
+          "gold": 0
+        },
+        {
+          "id": "to_factory",
+          "turns": 40,
+          "deaths": 0,
+          "gold": 14
+        },
+        {
+          "id": "factory_boss",
+          "turns": 70,
+          "deaths": 1,
+          "gold": 0
+        },
+        {
+          "id": "factory_claim",
+          "turns": 35,
+          "deaths": 1,
+          "gold": 16
+        },
+        {
+          "id": "equip_great_sword",
+          "turns": 1,
+          "deaths": 0,
+          "gold": 0
+        },
+        {
+          "id": "to_carnival",
+          "turns": 57,
+          "deaths": 0,
+          "gold": 0
+        },
+        {
+          "id": "carnival_boss",
+          "turns": 231,
+          "deaths": 3,
+          "gold": 17
+        },
+        {
+          "id": "carnival_claim",
+          "turns": 4,
+          "deaths": 0,
+          "gold": 0
+        },
+        {
+          "id": "to_graveyard",
+          "turns": 20,
+          "deaths": 0,
+          "gold": 1
+        },
+        {
+          "id": "graveyard_boss",
+          "turns": 32,
+          "deaths": 0,
+          "gold": 44
+        },
+        {
+          "id": "graveyard_claim",
+          "turns": 6,
+          "deaths": 0,
+          "gold": 0
+        },
+        {
+          "id": "to_frozen",
+          "turns": 28,
+          "deaths": 0,
+          "gold": 0
+        },
+        {
+          "id": "ice_cone",
+          "turns": 81,
+          "deaths": 5,
+          "gold": 14
+        },
+        {
+          "id": "to_bank",
+          "turns": 249,
+          "deaths": 0,
+          "gold": 0
+        },
+        {
+          "id": "delivery",
+          "turns": 4,
+          "deaths": 0,
+          "gold": 50
+        }
+      ],
+      "end": {
+        "bag": [
+          "grappling_hook",
+          "boon_poition",
+          "wererat_fur",
+          "fearmur",
+          "lava_cape",
+          "act2_item_a",
+          "act2_item_b",
+          "pipe x6",
+          "ray_gun",
+          "wooden_sword",
+          "act2_item_c"
+        ],
+        "weapon": "great_sword",
+        "gold": 163
+      },
+      "sewerExit": {
+        "bag": [
+          "catalytic_converter",
+          "wererat_fur"
+        ],
+        "gold": 5
+      }
     }
   }
 }
