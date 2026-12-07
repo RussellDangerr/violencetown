@@ -7,9 +7,10 @@
 import { FRAME_MS } from './clock.js';
 import { pathTo, cursorPath, DIR_CODES } from './path.js';
 import { fingerprint } from './fingerprint.js';
-import { decide, currentGoal, FIGHTER, SNEAK, CASTER } from './player.js';
+import { decide, currentGoal, FIGHTER, SNEAK, CASTER, PLAYER } from './player.js';
 import { ROUTES } from './route.js';
-import { QUESTS } from '../quests.js';
+import { QUESTS, ACT2_QUESTS } from '../quests.js';
+import { SLOTS } from '../slots.js';
 import { isHostile } from '../ai.js';
 import { isBoss } from '../defeat-scenarios.js';
 import { selectedNode, activeRing, ROOT, aimRange, autoAimTile } from '../wheel-model.js';
@@ -71,6 +72,55 @@ export const SCRIPTS = {
             if (!bought || !(bought.gold < 0)) miss.push('the rock cost nothing');
             return miss.length ? miss.join('; ') : null;
         },
+    },
+};
+
+// The whole game (plans/aw1-whole-game-autoplay.md): from a new game, quest 1,
+// the three Act 2 quests and the delivery, until the three required items are
+// in the bag and the delivery is done. The bot's choices, not the game's: the
+// crash route over the bridge; Act 2 before the ice cone, because the frozen
+// boss beats the starter kit (measured 2026-12-07, seed 1: twelve deaths, she
+// resists fire and heals from her kit) and the Factory boss drops the Great
+// Sword; and the frozen boss for the cone, not the Factory bill. A zone's boss
+// and claim spot come from its quest and its item from the boss slot, so a
+// pool entry or a renamed claim spot needs no edit here.
+const BRIDGE_MOUTH = [14, 15, 16, 17, 18, 19].map((x) => ({ x, y: 0 }));   // main.js _doMove: row 0, x 14-19
+const act2 = (zone) => {
+    const q = ACT2_QUESTS[zone];
+    const key = zone.toLowerCase();
+    return [
+        { label: `${key}_boss`, goals: [{ kill: q.slot, map: q.map }] },
+        { label: `${key}_claim`, goals: [{ use: q.claimId, map: q.map, gives: SLOTS[q.slot].requiredDrop }] },
+    ];
+};
+const holds = (g, id) => g.inventory.some((s) => s && s.itemDef.id === id);
+const ACT2_ITEMS = () => ['CARNIVAL', 'FACTORY', 'GRAVEYARD'].map((z) => SLOTS[ACT2_QUESTS[z].slot].requiredDrop);
+SCRIPTS.game = {
+    knobs: PLAYER,
+    retry: true,   // a death is another attempt, not the end of the run (Q1-10's rule)
+    steps: [
+        { label: 'quest_1', route: 'fix_car' },
+        { label: 'bridge', goals: [{ reach: 'canyon-map.json', via: BRIDGE_MOUTH }] },
+        { label: 'canyon_critters', goals: [{ kill: 'canyon_critter', map: 'canyon-map.json' }] },
+        { label: 'pike_hook', talk: { npc: 'pike', choice: 'deal' },
+          expect: (g) => (holds(g, 'grappling_hook') ? null : 'Pike did not hand over the grappling hook') },
+        { label: 'climb_out', goals: [{ reach: 'downtown-map.json' }] },
+        { label: 'to_factory', hops: [{ reach: 'town-map.json' }, { reach: 'factory-map.json' }] },
+        ...act2('FACTORY'),
+        { label: 'equip_great_sword', bag: { item: 'great_sword', action: 'equip' } },
+        { label: 'to_carnival', hops: [{ reach: 'town-map.json' }, { reach: 'carnival-map.json' }] },
+        ...act2('CARNIVAL'),
+        { label: 'to_graveyard', hops: [{ reach: 'graveyard-map.json' }] },
+        ...act2('GRAVEYARD'),
+        { label: 'to_frozen', hops: [{ reach: 'wilderness-map.json' }, { reach: 'frozen-map.json' }] },
+        { label: 'ice_cone', goals: [{ kill: 'frozen.boss', map: 'frozen-map.json' }, { take: 'tigers_blood_ice_cone', map: 'frozen-map.json' }] },
+        { label: 'to_bank', hops: [{ reach: 'factory-map.json' }, { reach: 'town-map.json' }, { reach: 'downtown-map.json', via: BRIDGE_MOUTH }, { reach: 'bank-map.json' }] },
+        { label: 'delivery', talk: { npc: 'bank-financier', choice: 'deliver' },
+          expect: (g) => (g.questEngine.isComplete('deliver_burger') ? null : 'the delivery quest is not complete') },
+    ],
+    expect: (g) => {
+        const miss = ACT2_ITEMS().filter((id) => !holds(g, id));
+        return miss.length ? `not in the bag: ${miss.join(', ')}` : null;
     },
 };
 
@@ -238,7 +288,7 @@ function view(g) {
         canDrink: g.barSlot('drink') >= 0,
         mp: g.playerMp,
         spells: MAGIC.filter((n) => SPELLS[n.spellId] && g.hasSpell(n.spellId) && !SPELLS[n.spellId].fear)
-            .map((n) => ({ key: n.key, cost: SPELLS[n.spellId].mpCost, range: SPELLS[n.spellId].range, shape: SPELLS[n.spellId].aoe?.shape })),
+            .map((n) => ({ key: n.key, cost: SPELLS[n.spellId].mpCost, range: SPELLS[n.spellId].range, shape: SPELLS[n.spellId].aoe?.shape, type: SPELLS[n.spellId].damageType })),
         throwRange: throwRange(g),
         // Could the reticle be walked onto `t` for a spell (by key) or 'throw'?
         // From where the game seeds it, as main.js does on entering the aim.
@@ -251,8 +301,10 @@ function view(g) {
         isWalkable: (x, y) => m.isWalkable(x, y),
         tileAt: (x, y) => m.getTile(x, y),
         transitions: (m.transitions || []).map((t) => ({ x: t.x, y: t.y, toMap: t.toMap })),
+        anchors: (m.anchors || []).filter((t) => t.toMap).map((t) => ({ x: t.x, y: t.y, toMap: t.toMap })),
         enemies: g.enemies.filter((e) => e.entity.isAlive())
             .map((e) => ({ x: e.x, y: e.y, hp: e.entity.hp, hostile: isHostile(e), tag: e.tag || null, slot: e.slot || null, id: e.id || null,
+                           resist: e.resist || [], immune: e.immune || [],
                            aware: e.state === 'chasing' || e.state === 'searching' })),
         items: g.groundItems.map((i) => ({ type: i.type, x: i.x, y: i.y })),
         containers: (g.containers || []).map((c) => ({ x: c.x, y: c.y })),
@@ -580,12 +632,22 @@ function driver(ap, g) {
     // A goals step: the standard fighter works `goals` until every one is met.
     // A death fails it: a defeat empties the bag, and the loops are about the
     // bag.
-    async function playGoals(goals, knobs) {
+    // With `retry` (the whole game), a death is another attempt, by the quest
+    // route's rule (Q1-10): go on unless the attempt changed nothing.
+    async function playGoals(goals, knobs, retry = false) {
         const t0 = g.turn, died = deaths;
-        let waits = 0;
+        let waits = 0, seen = died, before = standing(g);
         for (;;) {
             if (ap.stopRequested) return 'stopped by the player';
-            if (deaths > died) return `died to ${killer()}`;
+            if (deaths > seen && !retry) return `died to ${killer()}`;
+            if (deaths > seen) {
+                const now = standing(g);
+                if (sameStanding(now, before)) return `attempt ${deaths - died} changed nothing — died to ${killer()}, the enemies as they were`;
+                if (deaths - died >= MAX_ATTEMPTS) return `died ${deaths - died} times, last to ${killer()}`;
+                seen = deaths;
+                before = now;
+            }
+            if (before.map !== g._mapUrl && deaths === seen) before = standing(g);
             const v = view(g);
             if (!currentGoal(v, goals)) return null;
             if (g.turn - t0 > STAGE_TURN_BUDGET) return `unfinished after ${STAGE_TURN_BUDGET} turns`;
@@ -594,8 +656,11 @@ function driver(ap, g) {
             if (a.kind !== 'wait') waits = 0;
             const foes = foesNow(g);
             track.push(trackRow(g, a));
-            trace.push(`t${g.turn} ${g._mapUrl.replace('-map.json', '')} ${g.playerX},${g.playerY} hp${g.playerHp} ${a.kind}`
-                + (a.dir ? ` ${a.dir}` : '') + (a.at ? ` @${a.at.x},${a.at.y}` : '') + (a.why ? ` (${a.why})` : ''));
+            // Whoever stands at the aim, and their HP before the action: what a
+            // lost fight needs to be read.
+            const foe = a.at && g.enemies.find((e) => e.entity.isAlive() && e.x === a.at.x && e.y === a.at.y);
+            trace.push(`t${g.turn} ${g._mapUrl.replace('-map.json', '')} ${g.playerX},${g.playerY} hp${g.playerHp} mp${g.playerMp} ${a.kind}`
+                + (a.dir ? ` ${a.dir}` : '') + (a.at ? ` @${a.at.x},${a.at.y}` : '') + (foe ? ` ${foe.type} hp${foe.entity.hp}` : '') + (a.why ? ` (${a.why})` : ''));
             const failure = await act(a);
             track.push(...felled(g, foes));
             if (failure) return failure;
@@ -664,6 +729,28 @@ function driver(ap, g) {
         if (!best) return `no open tile beside ${id}`;
         const walked = await walkTo(best.at);
         return walked || face(best.dir);
+    }
+
+    // A conversation, by keys: beside them, E. A vendor's E opens the offer
+    // screen, where T is its Talk button (PD1). The cursor walks to the choice
+    // by its id, Space picks it, E leaves.
+    async function talk({ npc: id, choice }) {
+        const met = await meet(id);
+        if (met) return met;
+        await menuPress('KeyE');
+        if (g.state === 'trade') {
+            if (!g._offerCanTalk?.()) { await menuPress('KeyE'); return `${id}'s offer screen has no Talk button`; }
+            await menuPress('KeyT');
+        }
+        if (g.state !== 'dialogue') return `E opened "${g.state}", not a talk with ${id}`;
+        const away = async (why) => { if (g.state === 'dialogue') await menuPress('KeyE'); return why; };
+        const list = g._dialogueChoices();
+        const row = list.findIndex((c) => c.id === choice);
+        if (row < 0) return away(`${id} offers no "${choice}" (offers: ${list.map((c) => c.id).join(', ') || 'nothing'})`);
+        for (let n = 0; n <= list.length && g._dialogueCursor !== row; n++) await menuPress('ArrowDown');
+        if (g._dialogueCursor !== row) return away(`the talk cursor stopped at ${g._dialogueCursor}, not ${row}`);
+        await menuPress('Space');
+        return away(null);
     }
 
     // The offer screen, by keys: E opens it on whoever you face; Left/Right
@@ -750,11 +837,23 @@ function driver(ap, g) {
             const rec = { id: s.label, turns: 0, deaths: 0, gold: 0 };
             stages.push(rec);
             const t0 = g.turn, g0 = g.gold, d0 = deaths;
-            const failure = s.goals ? await playGoals(s.goals, script.knobs || FIGHTER)
+            if (s.route) {
+                // A quest played the quest route's way; its own stages stand in for this step's.
+                stages.pop();
+                const r = await playRoute(s.route, script.knobs || FIGHTER);
+                stages.push(...r.stages);
+                if (r.failure) return { finished: false, failure: `${s.label}: ${r.failure}`, stages };
+                await idle(BEAT_MS);
+                continue;
+            }
+            let failure = s.goals ? await playGoals(s.goals, script.knobs || FIGHTER, !!(s.retry ?? script.retry))
+                : s.hops ? await playHops(s.hops, script.knobs || FIGHTER)
                 : s.bag ? await bag(s.bag.item, s.bag.action)
                 : s.meet ? await meet(s.meet)
                 : s.shop ? await shop(s.shop)
+                : s.talk ? await talk(s.talk)
                 : `a step this driver does not know: ${JSON.stringify(s)}`;
+            if (!failure && s.expect) failure = s.expect(g);
             Object.assign(rec, { turns: g.turn - t0, deaths: deaths - d0, gold: g.gold - g0 });
             if (failure) return { finished: false, failure: `${s.label}: ${failure}`, stages };
             await idle(BEAT_MS);
@@ -764,6 +863,16 @@ function driver(ap, g) {
         }
         const miss = script.expect(g, deals);
         return { finished: !miss, failure: miss, stages };
+    }
+
+    // Map after map, one reach goal at a time: a reach goal is met only on its
+    // own map, so a list of them would walk back to the first.
+    async function playHops(hops, knobs) {
+        for (const hop of hops) {
+            const failure = await playGoals([hop], knobs, true);
+            if (failure) return `${hop.reach}: ${failure}`;
+        }
+        return null;
     }
 
     async function playOps(script) {

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // autoplay.mjs — run the autoplay headless (plans/quest1-autoplay.md §5.1).
 //
-//   node tools/autoplay.mjs [--seed=1] [--script=car|quest|sneak|loops] [--repeat=1] [--jitter] [--clock=real] [--json] [--timeout=120000]
-//   node tools/autoplay.mjs --check | --write          quest, sneak and loops against tools/autoplay-golden.json
+//   node tools/autoplay.mjs [--seed=1] [--script=car|quest|sneak|loops|game] [--repeat=1] [--jitter] [--clock=real] [--json] [--timeout=120000]
+//   node tools/autoplay.mjs --check | --write          quest, sneak, loops and game against tools/autoplay-golden.json
 //   node tools/autoplay.mjs --script=quest --speed=3 --gif=run.gif [--frameMs=250]
 //   node tools/autoplay.mjs --script=loops --break=player.gold    spoil a save field across the
 //                                                                  reload: the run must fail
@@ -254,7 +254,10 @@ function line(i, r) {
 // on a seed of their own, which --script=loops also uses unless --seed is given.
 const LOOPS_SEED = 2;
 const OWN_SEED = { loops: LOOPS_SEED };
-const CHECKED = [{ script: 'quest' }, { script: 'sneak' }, { script: 'loops', seed: LOOPS_SEED }];
+// The whole game (ruling AW1R1 a, plans/aw1-whole-game-autoplay.md) runs on the
+// golden's seed too. It plays about a thousand turns, so it gets a longer wait.
+const OWN_TIMEOUT = { game: 900000 };
+const CHECKED = [{ script: 'quest' }, { script: 'sneak' }, { script: 'loops', seed: LOOPS_SEED }, { script: 'game' }];
 
 // What the golden keeps of a run: whether it finished, where it ended, and
 // each stage's score. A loops run also keeps what it ended holding; quest
@@ -286,7 +289,10 @@ const SPIRITS = path.resolve(ROOT, '..', 'tools', 'autoplay-spirits-golden.json'
 if (o.check) o.seed = JSON.parse(readFileSync(GOLDEN, 'utf8')).seed;
 if (!o.seedGiven && OWN_SEED[o.script] != null) o.seed = OWN_SEED[o.script];
 const scored = o.check || o.write;
-const jobs = scored ? CHECKED.map(({ script, seed }) => ({ ...o, script, seed: seed ?? o.seed }))
+const timeoutGiven = process.argv.some((a) => a.startsWith('--timeout'));
+const waitFor = (script) => (timeoutGiven ? o.timeout : OWN_TIMEOUT[script] ?? o.timeout);
+if (!scored) o.timeout = waitFor(o.script);
+const jobs = scored ? CHECKED.map(({ script, seed }) => ({ ...o, script, seed: seed ?? o.seed, timeout: waitFor(script) }))
     : Array.from({ length: o.repeat }, () => o);
 const server = await serve();
 const base = `http://127.0.0.1:${server.address().port}`;

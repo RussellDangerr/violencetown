@@ -19,17 +19,26 @@ one should show up as a measured change, not a guess.
 | quest 1 | `fix_car`, played by the existing route (`route.js`) | `quests.js` `fix_car` |
 | bridge | walk onto the bridge mouth (Town row 0, x 14-19). No alcohol in the tank, so the taxi crashes into the Canyon and `canyon_escape` starts. The boss hands over the burger first (FD3), so `get_burger` settles itself | `main.js` `_doMove`, `_playBridgeCutscene`, `_crashToCanyon` |
 | canyon | kill the canyon critters (tag `canyon_critter`), talk to Pike and take the deal: the critters are dead, so he gives the grappling hook | `dialogue.js` `pike.deal` |
-| climb out | the hook-gated exit to Downtown; arriving completes `canyon_escape` and starts `deliver_burger` | `canyon-map.json` transitions |
-| ice cone | Downtown → Town (taxi) → Factory → Frozen; kill the frozen boss, take its drop, the Tiger's Blood Ice Cone | `slots.js` `frozen.boss` |
-| delivery | back to Downtown over the bridge mouth (a taxi ride now), into the bank, talk to the Financier, "Hand over the delivery order" | `dialogue.js` `banker.deliver` |
-| Act 2 | Factory, then the Carnival, then the Graveyard: kill each zone's boss, then E on its claim spot | `quests.js` `ACT2_QUESTS` |
+| climb out | bump the Canyon's grapple anchor to Downtown (rock, not an exit); arriving completes `canyon_escape` and starts `deliver_burger` | `canyon-map.json` `anchors`, `main.js` `_interactGrapple` |
+| Act 2 | Factory, then the Carnival, then the Graveyard: kill each zone's boss, then E on its claim spot. The Factory boss drops the Great Sword, which the bot equips | `quests.js` `ACT2_QUESTS` |
+| ice cone | Graveyard → Wilderness → Frozen; kill the frozen boss, take her drop, the Tiger's Blood Ice Cone | `slots.js` `frozen.boss` |
+| delivery | Frozen → Factory → Town, the bridge mouth (a taxi ride now) to Downtown, the bank, talk to the Financier, "Hand over the delivery order" | `dialogue.js` `banker.deliver` |
 
-The run ends with `act2_item_a`, `act2_item_b` and `act2_item_c` in the bag.
+The run ends with `act2_item_a`, `act2_item_b` and `act2_item_c` in the bag and the delivery done.
 
 **Choices made for the bot, not for the game:** the crash route (the HUD points at it; the
 alcohol ramp needs a shop errand), the frozen boss for the cone (the Factory bill costs 100 GP,
-which the ruling on it expected most players to skip), and Factory, Carnival, Graveyard as the
-Act 2 order (the shortest walk). Any of these can change; each is one line in the script.
+which the ruling on it expected most players to skip), Factory, Carnival, Graveyard as the Act 2
+order (the shortest walk), and **Act 2 before the ice cone**. Any of these can change; each is
+one line in the script.
+
+**Why Act 2 comes before the cone (measured 2026-12-07, seed 1).** The HUD sends you for the cone
+first. Played that way the run never got past the frozen boss: twelve deaths. She resists fire,
+so the fighter's Fireball did about 6 a cast, and her stand-in kit healed her 20 to 35 at a time.
+The Yetis before her also killed the bot ten times running, each time putting it back beside them
+with about 38 HP. With the Factory boss's Great Sword in hand and the rule below, she falls in
+five attempts. That is a finding about the game, for Caelan, not something this card fixes:
+**a player who follows the HUD with the starter kit meets a wall at the ice cone.**
 
 ## How
 
@@ -42,11 +51,20 @@ Act 2 order (the shortest walk). Any of these can change; each is one line in th
 - **Goals steps may retry.** A goals step fails on its first death today, because the loops run is
   about the bag. A `retry` step keeps going after a death, by the same rule the quest route uses
   (ruling Q1-10): stop only when an attempt changed nothing, or at the backstop.
-- **Two goal fields in `player.js`:**
+- **A `hops` step** walks map to map, one reach goal at a time (a reach goal is met only on its
+  own map, so a list of them would walk back to the first).
+- **Goal fields in `player.js`:**
   - `via`: tiles to walk onto instead of a map's exits, for the bridge mouth, which is not a
     transition;
+  - grapple anchors: with no exit to the map, the bot walks beside an anchor that leads there and
+    bumps into it (the Canyon climb);
   - `gives` on a `use` goal: done once that item is in the bag (a claim spot's use has no stage of
     its own to end it).
+- **The `game` script's player is `PLAYER`:** the fighter plus one rule, `readsResist`: it does
+  not cast a spell its target resists. The quest, sneak and loops runs keep the fighter as Q1-10
+  ruled, so their entries do not move.
+- **The trace** (not the golden) now shows MP and the target's HP on each line, which is how the
+  frozen fight above was read.
 - **`tools/autoplay.mjs`** checks `game` with the others, on the golden's seed. It is not added to
   the 50-seed sim.
 - **Watch it:** `?autoplay&script=game&speed=2` (the card said `?autoplay=game`; the URL form the
@@ -56,8 +74,9 @@ Act 2 order (the shortest walk). Any of these can change; each is one line in th
 
 From the card, unchanged except the watch URL:
 
-- The `game` script plays from a new game: quest 1, the delivery to the Financier, then the
-  Factory, Carnival and Graveyard quests, and ends with the three required items in the bag.
+- The `game` script plays from a new game: quest 1, the Factory, Carnival and Graveyard quests,
+  and the delivery to the Financier, and ends with the three required items in the bag (the card
+  said the delivery first; see "Why Act 2 comes before the cone").
 - Each quest, and each Act 2 boss fight, is its own stage.
 - Two runs on one seed give the same result.
 - A run that gets stuck names the stage and goal it stuck on.

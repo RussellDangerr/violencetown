@@ -21,6 +21,11 @@ const ARSENAL = ['fireball', 'coneofcold'];
 export const FIGHTER = { healBelow: 0.4, sneak: false, spells: ARSENAL, items: true };
 export const SNEAK = { healBelow: 0.4, sneak: true, spells: ARSENAL, items: true };
 export const KNOBS = FIGHTER;
+// The whole-game run (plans/aw1-whole-game-autoplay.md): the fighter, who also
+// reads the weakness chart far enough not to cast a spell its target resists
+// (measured: Fireball on the fire-resistant frozen boss did 4 a cast while the
+// Great Sword in hand did 20). The quest-1 players keep Q1-10 as it is.
+export const PLAYER = { ...FIGHTER, readsResist: true };
 // Mary Shelley's inclination (plans/heroic-spirits.md, slice 2): Cone of Cold
 // before Fireball, nothing drunk or thrown. Only the spirit harvest plays it,
 // so the goldens never see it.
@@ -52,7 +57,10 @@ export function goalDone(view, goal) {
     if (goal.kill) return view.mapUrl === goal.map && !view.enemies.some((e) => isQuarry(e, goal.kill));
     if (goal.take) return view.inventory.includes(goal.take);
     if (goal.reach) return view.mapUrl === goal.reach;
-    return false;   // `use` ends when the quest engine moves on
+    // A use with `gives` (a claim spot) ends once that item is in the bag;
+    // any other `use` ends when the quest engine moves on.
+    if (goal.use && goal.gives) return view.inventory.includes(goal.gives);
+    return false;
 }
 
 export const currentGoal = (view, goals) => goals.find((g) => !goalDone(view, g)) || null;
@@ -82,7 +90,20 @@ export function decide(view, goals, knobs = KNOBS) {
 
     const where = goal.reach || goal.map;
     if (where && view.mapUrl !== where) {
-        return toward(view, view.transitions.filter((t) => t.toMap === where), `the way to ${where}`, knobs);
+        // `via`: tiles that lead there without being one of the map's exits —
+        // the bridge mouth, whose step plays the crash or the taxi ride.
+        const ways = goal.via || view.transitions.filter((t) => t.toMap === where);
+        // No exit there, but a grapple anchor (the Canyon climb): it is rock,
+        // bumped from beside it with the hook in the bag.
+        const anchors = goal.via || ways.length ? [] : (view.anchors || []).filter((a) => a.toMap === where);
+        if (anchors.length) {
+            const stands = anchors.flatMap((a) => around(a).filter((n) => view.isWalkable(n.x, n.y))
+                .map((n) => ({ x: n.x, y: n.y, dir: dirTo(n, a) })));
+            const here = stands.find((s) => s.x === view.player.x && s.y === view.player.y);
+            if (here) return { kind: 'step', dir: here.dir };
+            return toward(view, stands, `the anchor to ${where}`, knobs);
+        }
+        return toward(view, ways, `the way to ${where}`, knobs);
     }
     if (goal.kill) {
         const t = view.enemies.find((e) => isQuarry(e, goal.kill));
@@ -122,7 +143,8 @@ function spend(view, fights, quarry, knobs) {
     for (const key of knobs.spells || []) {
         const sp = (view.spells || []).find((s) => s.key === key);
         if (!sp || (view.mp ?? 0) < sp.cost) continue;
-        const inReach = within(sp.range, key).filter((e) => catches(sp, view.player, e));
+        const inReach = within(sp.range, key).filter((e) => catches(sp, view.player, e)
+            && !(knobs.readsResist && sp.type && (e.resist || []).concat(e.immune || []).includes(sp.type)));
         if (inReach.length) { const t = pick(inReach, quarry); return { kind: 'cast', spell: key, at: { x: t.x, y: t.y } }; }
     }
     if (knobs.items && view.throwRange) {
